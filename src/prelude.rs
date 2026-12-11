@@ -52,7 +52,7 @@ pub use crate::response::{ApiResponse, PaginatedResponse, PaginationMeta, Respon
 pub use crate::server::{build_hardened_router, serve_with_graceful_shutdown};
 #[cfg(feature = "storage")]
 pub use crate::storage::{
-    s3::{S3StorageClient, StorageConfig, UploadedObject},
+    s3::{public_read_policy_json, S3StorageClient, StorageConfig, UploadedObject},
     validation::{
         build_tenant_object_key, sniff_image_type, validate_image_upload, DetectedImageType,
         DEFAULT_MAX_UPLOAD_BYTES,

@@ -108,11 +108,57 @@ impl S3StorageClient {
         url
     }
 
+    /// Kebalikan `public_url`: mengambil object key dari URL publik milik bucket ini.
+    ///
+    /// Mengembalikan `None` bila URL bukan milik bucket/CDN ini atau key tidak aman
+    /// (kosong, mengandung `..`, `%`, `?`, `#`, atau `\`), sehingga aman dipakai sebelum
+    /// `delete_object` untuk membersihkan file lama.
+    pub fn object_key_from_url(&self, url: &str) -> Option<String> {
+        let base = match &self.config.public_base_url {
+            Some(base) => base.trim_end_matches('/').to_string(),
+            None => self.build_target(None).0,
+        };
+        let key = url.strip_prefix(&base)?.strip_prefix('/')?;
+        let unsafe_key = key.is_empty()
+            || key.starts_with('/')
+            || key.split('/').any(|segment| segment == ".." || segment == ".")
+            || key.contains(['%', '?', '#', '\\']);
+        (!unsafe_key).then(|| key.to_string())
+    }
+
+    /// Memasang bucket policy baca anonim (`s3:GetObject`) untuk objek berawalan `prefix`
+    /// (misal `tenants/`). Tanpa `s3:ListBucket`, jadi isi bucket tidak bisa didaftar.
+    ///
+    /// Untuk RustFS / MinIO / AWS S3. **Menimpa** seluruh policy bucket yang ada. Cloudflare R2
+    /// tidak mendukung API ini: gunakan *public bucket* / custom domain R2 dan jangan panggil.
+    pub async fn put_public_read_policy(&self, prefix: &str) -> Result<(), AppError> {
+        let policy = public_read_policy_json(&self.config.bucket, prefix)?;
+        let res = self
+            .send_signed(
+                Method::PUT,
+                None,
+                Some("policy="),
+                policy.into_bytes(),
+                Some("application/json"),
+                None,
+            )
+            .await?;
+        if res.status().is_success() {
+            return Ok(());
+        }
+        let status = res.status();
+        let err_body = res.text().await.unwrap_or_default();
+        Err(AppError::Internal(format!(
+            "Gagal memasang policy baca publik bucket '{}' (HTTP {status}): {err_body}",
+            self.config.bucket
+        )))
+    }
+
     /// Memastikan bucket sudah tersedia (`HEAD /{bucket}`, lalu `PUT /{bucket}` jika 404).
     /// Sangat praktis untuk inisialisasi otomatis bucket MinIO di lokal/CI.
     pub async fn ensure_bucket_exists(&self) -> Result<(), AppError> {
         let head_res = self
-            .send_signed(Method::HEAD, None, Vec::new(), None, None)
+            .send_signed(Method::HEAD, None, None, Vec::new(), None, None)
             .await?;
 
         if head_res.status().is_success() {
@@ -121,7 +167,7 @@ impl S3StorageClient {
 
         if head_res.status() == StatusCode::NOT_FOUND {
             let create_res = self
-                .send_signed(Method::PUT, None, Vec::new(), None, None)
+                .send_signed(Method::PUT, None, None, Vec::new(), None, None)
                 .await?;
             if create_res.status().is_success() || create_res.status() == StatusCode::CONFLICT {
                 return Ok(());
@@ -144,7 +190,7 @@ impl S3StorageClient {
     /// Ping kesiapan bucket untuk endpoint `/ready`.
     pub async fn ping(&self) -> Result<(), AppError> {
         let res = self
-            .send_signed(Method::HEAD, None, Vec::new(), None, None)
+            .send_signed(Method::HEAD, None, None, Vec::new(), None, None)
             .await
             .map_err(|e| AppError::ServiceUnavailable(format!("Storage tidak dapat dijangkau: {e}")))?;
 
@@ -173,6 +219,7 @@ impl S3StorageClient {
             .send_signed(
                 Method::PUT,
                 Some(&key),
+                None,
                 bytes,
                 Some(content_type),
                 Some("public, max-age=31536000, immutable"),
@@ -223,7 +270,7 @@ impl S3StorageClient {
     ) -> Result<Option<(Vec<u8>, Option<String>)>, AppError> {
         let key = object_key.trim_start_matches('/');
         let res = self
-            .send_signed(Method::GET, Some(key), Vec::new(), None, None)
+            .send_signed(Method::GET, Some(key), None, Vec::new(), None, None)
             .await?;
 
         if res.status() == StatusCode::NOT_FOUND {
@@ -255,7 +302,7 @@ impl S3StorageClient {
     pub async fn delete_object(&self, object_key: &str) -> Result<(), AppError> {
         let key = object_key.trim_start_matches('/');
         let res = self
-            .send_signed(Method::DELETE, Some(key), Vec::new(), None, None)
+            .send_signed(Method::DELETE, Some(key), None, Vec::new(), None, None)
             .await?;
 
         if res.status().is_success() || res.status() == StatusCode::NOT_FOUND {
@@ -320,6 +367,7 @@ impl S3StorageClient {
         &self,
         method: Method,
         object_key: Option<&str>,
+        canonical_query: Option<&str>,
         body: Vec<u8>,
         content_type: Option<&str>,
         cache_control: Option<&str>,
@@ -341,10 +389,17 @@ impl S3StorageClient {
         );
         let signed_headers = "host;x-amz-content-sha256;x-amz-date";
 
+        // `canonical_query` wajib sudah ter-encode & terurut (misal `policy=`); dipakai apa adanya di URL.
+        let query = canonical_query.unwrap_or_default();
         let canonical_request = format!(
-            "{}\n{canonical_uri}\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}",
+            "{}\n{canonical_uri}\n{query}\n{canonical_headers}\n{signed_headers}\n{payload_hash}",
             method.as_str()
         );
+        let url = if query.is_empty() {
+            url
+        } else {
+            format!("{url}?{query}")
+        };
 
         let signature = self.sign_canonical_request(
             &canonical_request,
@@ -432,6 +487,31 @@ impl S3StorageClient {
         let sig = hmac_sha256(&k_signing, string_to_sign.as_bytes())?;
         Ok(hex::encode(sig))
     }
+}
+
+/// Menyusun JSON bucket policy `s3:GetObject` anonim untuk `arn:aws:s3:::{bucket}/{prefix}*`.
+pub fn public_read_policy_json(bucket: &str, prefix: &str) -> Result<String, AppError> {
+    let prefix = prefix.trim_start_matches('/');
+    let invalid = prefix.contains(['*', '?', '"', '\\', '%'])
+        || prefix.split('/').any(|segment| segment == ".." || segment == ".")
+        || prefix.chars().any(char::is_control);
+    if invalid {
+        return Err(AppError::Internal(format!(
+            "Prefix policy publik tidak valid: '{prefix}'"
+        )));
+    }
+    let policy = serde_json::json!({
+        "Version": "2012-10-17",
+        "Statement": [{
+            "Sid": "RakitPublicRead",
+            "Effect": "Allow",
+            "Principal": { "AWS": ["*"] },
+            "Action": ["s3:GetObject"],
+            "Resource": [format!("arn:aws:s3:::{bucket}/{prefix}*")],
+        }],
+    });
+    serde_json::to_string(&policy)
+        .map_err(|e| AppError::Internal(format!("Gagal menyusun policy bucket: {e}")))
 }
 
 fn sha256_hex(data: &[u8]) -> String {

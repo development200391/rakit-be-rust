@@ -71,6 +71,111 @@ fn presigned_url_contains_valid_aws_sigv4_query_params() {
     assert!(url.contains("X-Amz-Signature="));
 }
 
+#[test]
+fn object_key_from_url_round_trips_public_urls_and_rejects_foreign_or_unsafe_keys() {
+    let direct = S3StorageClient::new(StorageConfig::minio_local(
+        "http://127.0.0.1:9000",
+        "mejaq-media",
+        "minioadmin",
+        "minioadmin123",
+    ))
+    .unwrap();
+    let key = "tenants/t1/menu/0190.webp";
+    let url = direct.public_url(key);
+    assert_eq!(url, "http://127.0.0.1:9000/mejaq-media/tenants/t1/menu/0190.webp");
+    assert_eq!(direct.object_key_from_url(&url).as_deref(), Some(key));
+
+    let mut cdn_cfg = StorageConfig::minio_local("http://rustfs:9000", "media", "a", "b");
+    cdn_cfg.public_base_url = Some("https://cdn.example.test/media/".into());
+    let cdn = S3StorageClient::new(cdn_cfg).unwrap();
+    let cdn_url = cdn.public_url(key);
+    assert_eq!(cdn_url, "https://cdn.example.test/media/tenants/t1/menu/0190.webp");
+    assert_eq!(cdn.object_key_from_url(&cdn_url).as_deref(), Some(key));
+
+    for foreign in [
+        "https://evil.example.test/media/tenants/t1/menu/0190.webp",
+        "https://cdn.example.test/mediax/tenants/t1/menu/0190.webp",
+        "https://cdn.example.test/media",
+        "https://cdn.example.test/media/",
+        "https://cdn.example.test/media/tenants/../secret.webp",
+        "https://cdn.example.test/media/tenants/t1/%2e%2e/x.webp",
+        "https://cdn.example.test/media/tenants/t1/a.webp?x=1",
+        "https://cdn.example.test/media//etc/passwd",
+    ] {
+        assert_eq!(cdn.object_key_from_url(foreign), None, "{foreign}");
+    }
+}
+
+#[test]
+fn public_read_policy_allows_only_get_object_under_prefix() {
+    let json = public_read_policy_json("mejaq-media", "tenants/").unwrap();
+    let policy: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let statement = &policy["Statement"][0];
+    assert_eq!(statement["Effect"], "Allow");
+    assert_eq!(statement["Action"], serde_json::json!(["s3:GetObject"]));
+    assert_eq!(
+        statement["Resource"],
+        serde_json::json!(["arn:aws:s3:::mejaq-media/tenants/*"])
+    );
+
+    for bad in ["tenants/*", "../", "a\"b", "x%2f", "a/../b"] {
+        assert!(public_read_policy_json("mejaq-media", bad).is_err(), "{bad}");
+    }
+}
+
+/// Live: policy publik membuat objek di bawah prefix bisa diunduh tanpa tanda tangan,
+/// sementara objek di luar prefix tetap `403`.
+#[tokio::test]
+async fn live_public_read_policy_exposes_only_the_prefix() {
+    let Ok(endpoint) = env::var("TEST_S3_ENDPOINT") else {
+        eprintln!("Melewati live public policy test (TEST_S3_ENDPOINT tidak diset)");
+        return;
+    };
+    let access_key = env::var("TEST_S3_ACCESS_KEY").unwrap_or_else(|_| "minioadmin".into());
+    let secret_key = env::var("TEST_S3_SECRET_KEY").unwrap_or_else(|_| "minioadmin123".into());
+    let bucket = format!("rakit-pub-{}", &Uuid::now_v7().simple().to_string()[..12]);
+    let client = S3StorageClient::new(StorageConfig::minio_local(
+        endpoint, bucket, access_key, secret_key,
+    ))
+    .expect("create S3 client");
+    client.ensure_bucket_exists().await.expect("bucket");
+
+    let payload = sample_webp_bytes();
+    let public = client
+        .put_validated_image(Uuid::now_v7(), "menu", payload.clone(), Some("image/webp"))
+        .await
+        .expect("upload public");
+    let private = client
+        .put_object("private/secret.webp", payload.clone(), "image/webp")
+        .await
+        .expect("upload private");
+
+    let before = reqwest::get(&public.url).await.expect("anon get before");
+    assert_eq!(before.status(), reqwest::StatusCode::FORBIDDEN, "bucket private by default");
+
+    client
+        .put_public_read_policy("tenants/")
+        .await
+        .expect("put policy");
+    client.put_public_read_policy("tenants/").await.expect("policy is idempotent");
+
+    let after = reqwest::get(&public.url).await.expect("anon get after");
+    assert!(after.status().is_success(), "public prefix: {}", after.status());
+    assert_eq!(after.bytes().await.unwrap().to_vec(), payload);
+
+    let outside = reqwest::get(&private.url).await.expect("anon get outside");
+    assert_eq!(outside.status(), reqwest::StatusCode::FORBIDDEN, "outside prefix stays private");
+
+    let listing = reqwest::get(client.public_url("").trim_end_matches('/'))
+        .await
+        .expect("anon list");
+    assert!(!listing.status().is_success(), "listing must stay private");
+
+    assert_eq!(client.object_key_from_url(&public.url).as_deref(), Some(public.key.as_str()));
+    client.delete_object(&public.key).await.expect("cleanup public");
+    client.delete_object(&private.key).await.expect("cleanup private");
+}
+
 /// Integration test langsung terhadap server **MinIO / S3** nyata:
 /// `ensure_bucket_exists` -> `ping` -> `put_validated_image` -> `get_object`
 /// -> HTTP GET via `presign_get_url` (tanpa header auth!) -> `delete_object` -> verifikasi 404.
