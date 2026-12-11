@@ -49,6 +49,14 @@ pub use crate::realtime::{
 };
 pub use crate::response::{ApiResponse, PaginatedResponse, PaginationMeta, ResponseMeta};
 pub use crate::server::{build_hardened_router, serve_with_graceful_shutdown};
+#[cfg(feature = "storage")]
+pub use crate::storage::{
+    s3::{S3StorageClient, StorageConfig, UploadedObject},
+    validation::{
+        build_tenant_object_key, sniff_image_type, validate_image_upload, DetectedImageType,
+        DEFAULT_MAX_UPLOAD_BYTES,
+    },
+};
 #[cfg(feature = "tenant")]
 pub use crate::tenant::guard::{
     ensure_within_quota, resolve_tenant_slug_from_request, tenant_guard_middleware,

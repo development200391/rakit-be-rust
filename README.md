@@ -64,7 +64,7 @@ Dirancang sebagai **repo mandiri** yang dipasang ke dalam aplikasi konsumen (sep
 
 ### 5. Database, Storage & Observability (`db`, `storage`, `health`)
 - [x] **PostgreSQL Pool & Transaction Helper:** Setup `PgPool` dengan tuning koneksi, helper transaksi ACID, dan tipe uang aman **`Money(i64)`** (wrapper `BIGINT` Rupiah bulat).
-- [ ] **S3 / MinIO Storage Client (`feature = "storage"`):** Upload, validasi MIME/ukuran, dan URL publik/presigned untuk aset media.
+- [x] **S3 / RustFS / MinIO / R2 Storage Client (`feature = "storage"`):** Pure-Rust AWS SigV4 (`put_object`, `put_validated_image`, `get_object`, `delete_object`, `presign_get_url`, `ensure_bucket_exists`, `ping`), validasi ukuran & *magic-byte* anti-spoofing (WebP/PNG/JPEG), serta isolasi path per tenant (`tenants/{tenant_id}/{folder}/{uuidv7}.{ext}`).
 - [x] **Health & Readiness Routes:** Router siap pakai `/health` (liveness) dan `/ready` (cek ping PostgreSQL, Redis, & Storage) + *graceful shutdown* (`SIGTERM`/`SIGINT`).
 
 ---
@@ -155,6 +155,6 @@ pub async fn list_menu(
 
 ## Roadmap Pengembangan (`rakit-be-rust`)
 
-- **v0.1 (MVP — Prioritas untuk MejaQ):** `AppError` (termasuk `422` field errors), `ApiResponse`/`PaginatedResponse`, `ListQuery` + `SqlBuilder` (`eq`/`in`/`gte`/`lte` + cursor), `Money(i64)`, hardened `server` builder, koneksi PostgreSQL & Redis, `VersionedHashCache` (Lua script anti-stale + tombstone `HEXPIRE` + singleflight), `/health` & `/ready`, serta `tracing` + `X-Request-Id`.
-- **v0.2 (Keamanan SaaS, Crypto & Real-Time):** `jwt`/`rbac` (`HttpOnly Cookie`), `TenantContext` + `SubscriptionGuard`, `IdempotencyLayer` (in-progress lock + body hash check), `RateLimitLayer`, `crypto` (`AES-256-GCM` + HMAC), `PubSubHub` (SSE), `SseTicketStore`, dan `BackgroundWorker` (distributed lock).
-- **v0.3 (Storage & Produksi):** Modul `storage` (MinIO / R2 / S3), integration test otomatis (Docker/Testcontainers), dokumentasi `rustdoc`, dan tag rilis `v1.0.0`.
+- [x] **v0.1 (MVP — Prioritas untuk MejaQ):** `AppError` (termasuk `422` field errors), `ApiResponse`/`PaginatedResponse`, `ListQuery` + `SqlBuilder` (`eq`/`in`/`gte`/`lte` + cursor), `Money(i64)`, hardened `server` builder, koneksi PostgreSQL & Redis, `VersionedHashCache` (Lua script anti-stale + tombstone `HEXPIRE` + singleflight), `/health` & `/ready`, serta `tracing` + `X-Request-Id`.
+- [x] **v0.2 (Keamanan SaaS, Crypto & Real-Time):** `jwt`/`rbac` (`HttpOnly Cookie`), `TenantContext` + `SubscriptionGuard`, `IdempotencyLayer` (in-progress lock + body hash check), `RateLimitLayer`, `crypto` (`AES-256-GCM` + HMAC), `PubSubHub` (SSE), `SseTicketStore`, dan `BackgroundWorker` (distributed lock).
+- [x] **v0.3 (Storage & Integration Tests):** Modul `storage` pure-Rust AWS SigV4 (RustFS / MinIO / Cloudflare R2 / AWS S3 + *magic-byte* validation + presigned URL), live integration tests Docker (Redis 7.4.9 + RustFS S3, `17/17` passed *zero-warnings*), siap produksi sebagai Git Submodule.

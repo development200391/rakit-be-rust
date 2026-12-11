@@ -18,6 +18,8 @@ pub mod query;
 pub mod realtime;
 pub mod response;
 pub mod server;
+#[cfg(feature = "storage")]
+pub mod storage;
 #[cfg(feature = "tenant")]
 pub mod tenant;
 #[cfg(feature = "worker")]
