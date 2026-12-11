@@ -48,19 +48,19 @@ Dirancang sebagai **repo mandiri** yang dipasang ke dalam aplikasi konsumen (sep
 - [x] **`OptimisticLock` Helper:** Utility untuk mengecek `rows_affected() == 0` saat `UPDATE` / `DELETE` dengan syarat `WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL AND version = $3` → otomatis mengembalikan `AppError::VersionConflict`.
 
 ### 3. Keamanan, Crypto, Middleware & SaaS Guard (`auth`, `crypto`, `tenant`, `middleware`)
-- [ ] **JWT + `HttpOnly Cookie` & RBAC Guard:** Extractor `AuthUser<Role>` & layer `require_roles(&[Role::Owner, Role::Cashier])`.
-- [ ] **Multi-Tenant & Subscription Guard (`TenantContext`):** Middleware generik yang menyelesaikan `:slug` / JWT `tenant_id` dari Redis Hash (`{app}:tenants`), mengecek status langganan (`active`, `grace_period`, `expired`, `suspended`), `expires_at`, kuota, serta status operasional (`is_open`).
-- [ ] **`IdempotencyLayer` (Redis — Full Protection):**
+- [x] **JWT + `HttpOnly Cookie` & RBAC Guard:** Extractor `AuthUser<Role>` & layer `require_roles(&[Role::Owner, Role::Cashier])`.
+- [x] **Multi-Tenant & Subscription Guard (`TenantContext`):** Middleware generik yang menyelesaikan `:slug` / JWT `tenant_id` dari Redis Hash (`{app}:tenants`), mengecek status langganan (`active`, `grace_period`, `expired`, `suspended`), `expires_at`, kuota, serta status operasional (`is_open`).
+- [x] **`IdempotencyLayer` (Redis — Full Protection):**
   - **In-Progress Lock (`SET NX EX 30`):** Jika klik ganda masuk dalam jarak 50ms saat request pertama masih diproses DB → tolak cepat `409 IDEMPOTENCY_IN_PROGRESS`.
   - **Response Replay + Request Body Hash Check:** Setelah selesai, simpan `(status_code, body, sha256_request_hash)` selama 24 jam. Jika key sama dikirim ulang dengan body berbeda → balas `422 IDEMPOTENCY_KEY_REUSED`.
-- [ ] **`RateLimitLayer` (Redis Sliding Window):** Pembatasan request per IP / tenant / endpoint publik.
-- [ ] **`crypto` Module (`AES-256-GCM` & `HMAC`):** Enkripsi/dekripsi kolom rahasia di DB (seperti kredensial Payment Gateway per outlet) dengan dukungan rotasi key, serta helper verifikasi **HMAC Webhook Signature** (*constant-time compare*).
+- [x] **`RateLimitLayer` (Redis Sliding Window):** Pembatasan request per IP / tenant / endpoint publik.
+- [x] **`crypto` Module (`AES-256-GCM` & `HMAC`):** Enkripsi/dekripsi kolom rahasia di DB (seperti kredensial Payment Gateway per outlet) dengan dukungan rotasi key, serta helper verifikasi **HMAC Webhook Signature** (*constant-time compare*).
 - [x] **Server Hardening Defaults (`server`):** `DefaultBodyLimit` (2MB JSON / 10MB upload), request timeout, CORS whitelist, `RequestIdLayer` (`X-Request-Id` + `tracing` span), dan `CatchPanicLayer` (cegah 1 panic menjatuhkan seluruh proses server).
 
 ### 4. Real-Time SSE & Background Worker (`realtime` & `worker`)
-- [ ] **`PubSubHub` (Redis Pub/Sub → Axum SSE):** Menghubungkan channel Redis per tenant (`{app}:{tenant_id}:events`) ke stream *Server-Sent Events* dengan *keep-alive heartbeat*.
-- [ ] **`SseTicketStore`:** Generator & validator *short-lived SSE ticket* (TTL 30 detik di Redis) agar browser `EventSource` terautentikasi aman tanpa mengekspos JWT di URL.
-- [ ] **`BackgroundWorker` + Redis Distributed Lock (`SET NX EX`):** Runner job berkala (misal *auto-expire QRIS 15 menit*) dengan *distributed lock* Redis agar job hanya berjalan di **1 instance** meski API di-scale ke banyak container.
+- [x] **`PubSubHub` (Redis Pub/Sub → Axum SSE):** Menghubungkan channel Redis per tenant (`{app}:{tenant_id}:events`) ke stream *Server-Sent Events* dengan *keep-alive heartbeat*.
+- [x] **`SseTicketStore`:** Generator & validator *short-lived SSE ticket* (TTL 30 detik di Redis) agar browser `EventSource` terautentikasi aman tanpa mengekspos JWT di URL.
+- [x] **`BackgroundWorker` + Redis Distributed Lock (`SET NX EX`):** Runner job berkala (misal *auto-expire QRIS 15 menit*) dengan *distributed lock* Redis agar job hanya berjalan di **1 instance** meski API di-scale ke banyak container.
 
 ### 5. Database, Storage & Observability (`db`, `storage`, `health`)
 - [x] **PostgreSQL Pool & Transaction Helper:** Setup `PgPool` dengan tuning koneksi, helper transaksi ACID, dan tipe uang aman **`Money(i64)`** (wrapper `BIGINT` Rupiah bulat).
