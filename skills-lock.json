@@ -1,5 +1,12 @@
 {
   "skills": {
+    "codegraph": {
+      "commit": "c7b061c9e3ddfdd1e86dca29cb8d6bcbc23e5dc0",
+      "computedHash": "56952689e783060dc4d26a5fb98a16771dc12fee2849ba00ca7deb185b4cef26",
+      "skillPath": "skills/codegraph/SKILL.md",
+      "source": "onsager-ai/dev-skills",
+      "sourceType": "github"
+    },
     "cross-agent-handoff": {
       "commit": "ff4fabf8e5fd3218be1b2c6bd6eb6b60df3ff215",
       "computedHash": "ddfb040a723b17228b7ce649dc9f02a72f8a493210968363f143ff10d4d50481",
