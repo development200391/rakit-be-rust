@@ -1,0 +1,38 @@
+[package]
+name = "rakit_be_rust"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Internal Rust Backend Core Framework (Axum, SQLx, Redis Versioned Hash, Rakit Protocol v1)"
+publish = false
+
+[features]
+default = []
+# Feature placeholders for upcoming v0.2 / v0.3 modules
+tenant = []
+sse = []
+storage = []
+worker = []
+
+[dependencies]
+axum = { version = "0.8", features = ["json", "query", "macros"] }
+chrono = { version = "0.4", features = ["serde"] }
+dotenvy = "0.15"
+http = "1"
+http-body-util = "0.1"
+redis = { version = "0.27", features = ["tokio-comp", "connection-manager"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "uuid", "chrono", "json", "migrate", "derive"] }
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "net"] }
+tower = { version = "0.5", features = ["util", "timeout"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "compression-gzip", "compression-br", "limit", "catch-panic", "timeout"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+url = "2"
+uuid = { version = "1", features = ["v7", "serde"] }
+validator = { version = "0.20", features = ["derive"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
