@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cross-Agent Memory"
+  short_description: "Maintain verified memory across agent systems"
+  default_prompt: "Use $cross-agent-memory to recall and maintain verified shared project knowledge."

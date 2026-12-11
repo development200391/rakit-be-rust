@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cross-Agent Handoff"
+  short_description: "Transfer unfinished work between agent systems"
+  default_prompt: "Use $cross-agent-handoff to prepare or resume a verified unfinished-work transfer."

@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "cross-agent-handoff": {
+      "commit": "ff4fabf8e5fd3218be1b2c6bd6eb6b60df3ff215",
+      "computedHash": "ddfb040a723b17228b7ce649dc9f02a72f8a493210968363f143ff10d4d50481",
+      "skillPath": "skills/cross-agent-handoff/SKILL.md",
+      "source": "VladimirGutuev/cross-agent-memory",
+      "sourceType": "github"
+    },
+    "cross-agent-memory": {
+      "commit": "ff4fabf8e5fd3218be1b2c6bd6eb6b60df3ff215",
+      "computedHash": "80380bec2e2b2df3cc854476cbd0943e98544d10bdadfde96f6227291e087f8f",
+      "skillPath": "skills/cross-agent-memory/SKILL.md",
+      "source": "VladimirGutuev/cross-agent-memory",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
