@@ -1,18 +1,20 @@
 ---
 name: rakit-protocol-contract
-description: "Rakit Protocol v1 HTTP contract shared with rakit-fe-react, error codes, query syntax, and verified v0.3.0 crate capabilities"
+description: "Rakit Protocol v1 HTTP contract shared with rakit-fe-react, error codes, query syntax, client IP trust for rate limiting, and verified v0.3.x crate capabilities"
 type: decision
 status: active
 volatility: low
 last_verified: 2026-12-11
-verified_against: "git:2f55b1e:src/error.rs; src/query/list_query.rs; src/response.rs; tests/core_protocol.rs; tests/security_and_saas.rs"
+verified_against: "git:2f55b1e:src/error.rs; src/query/list_query.rs; src/response.rs; tests/core_protocol.rs; tests/security_and_saas.rs; tag v0.3.1:src/middleware/client_ip.rs, tests/client_ip.rs, tests/redis_v02_integration.rs"
 scope: "src/error.rs; src/response.rs; src/query/; src/auth/; src/middleware/; src/tenant/"
-keywords: "rakit protocol, api response, paginated response, app error, validation 422, version conflict 409, list query, idempotency, jwt, rbac"
+keywords: "rakit protocol, api response, paginated response, app error, validation 422, version conflict 409, list query, idempotency, jwt, rbac, client ip, x-forwarded-for, trusted_proxy_hops"
 ---
 
 # Rakit Protocol v1 Contract & Module Map
 
 ## Current durable knowledge
+
+- **Client IP trust (`v0.3.1`, `src/middleware/client_ip.rs`):** never key security decisions on the leftmost `X-Forwarded-For` entry, which the client controls. `ClientIpConfig` takes the entry `trusted_proxy_hops` from the right (env `TRUSTED_PROXY_HOPS`, default `1`, `0` = ignore headers), then `X-Real-IP`, then `ConnectInfo<SocketAddr>`; values that are not IP addresses are rejected so they never become Redis keys. `extract_client_ip` and `RateLimiter::new` use the default; consumers wire `RateLimiter::with_client_ip(ClientIpConfig::from_env()?)`. Before `v0.3.1` the leftmost entry was trusted and any client could get a fresh rate-limit bucket per request. The API port must only be reachable through the proxy.
 
 - **Release Checkpoint (`2026-12-11`):** Tag `v0.3.0` (`2f55b1e`) implements all core, SaaS security, real-time SSE, distributed worker, and S3 storage modules with **17/17 tests passing** under `RUSTFLAGS="-D warnings"`.
 - **Standard JSON Envelopes:**

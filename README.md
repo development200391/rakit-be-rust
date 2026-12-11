@@ -54,6 +54,7 @@ Dirancang sebagai **repo mandiri** yang dipasang ke dalam aplikasi konsumen (sep
   - **In-Progress Lock (`SET NX EX 30`):** Jika klik ganda masuk dalam jarak 50ms saat request pertama masih diproses DB → tolak cepat `409 IDEMPOTENCY_IN_PROGRESS`.
   - **Response Replay + Request Body Hash Check:** Setelah selesai, simpan `(status_code, body, sha256_request_hash)` selama 24 jam. Jika key sama dikirim ulang dengan body berbeda → balas `422 IDEMPOTENCY_KEY_REUSED`.
 - [x] **`RateLimitLayer` (Redis Sliding Window):** Pembatasan request per IP / tenant / endpoint publik.
+- [x] **IP Klien Anti-Spoofing (`ClientIpConfig`):** IP klien diambil dari entri `X-Forwarded-For` ke-`TRUSTED_PROXY_HOPS` **dari kanan** (default `1` = satu Nginx yang memakai `$proxy_add_x_forwarded_for`), lalu `X-Real-IP`, lalu alamat TCP peer (`ConnectInfo`). Entri kiri yang diisi klien diabaikan dan nilai yang bukan alamat IP tidak pernah menjadi key Redis. `TRUSTED_PROXY_HOPS=0` = tanpa proxy (header diabaikan). Port API tidak boleh dibuka langsung ke publik; semua trafik harus lewat proxy. Pasang lewat `RateLimiter::new(..).with_client_ip(ClientIpConfig::from_env()?)`; server yang tidak memakai `serve_with_graceful_shutdown` perlu `into_make_service_with_connect_info::<SocketAddr>()`.
 - [x] **`crypto` Module (`AES-256-GCM` & `HMAC`):** Enkripsi/dekripsi kolom rahasia di DB (seperti kredensial Payment Gateway per outlet) dengan dukungan rotasi key, serta helper verifikasi **HMAC Webhook Signature** (*constant-time compare*).
 - [x] **Server Hardening Defaults (`server`):** `DefaultBodyLimit` (2MB JSON / 10MB upload), request timeout, CORS whitelist, `RequestIdLayer` (`X-Request-Id` + `tracing` span), dan `CatchPanicLayer` (cegah 1 panic menjatuhkan seluruh proses server).
 
@@ -105,6 +106,7 @@ rakit-be-rust/
 │   │   └── guard.rs            # TenantContext & SubscriptionGuard middleware
 │   ├── middleware/
 │   │   ├── mod.rs
+│   │   ├── client_ip.rs        # IP klien dari X-Forwarded-For (trusted proxy hops dari kanan)
 │   │   ├── idempotency.rs      # Idempotency-Key (IN_PROGRESS lock + replay + body hash check)
 │   │   ├── rate_limit.rs       # Sliding window rate limiter berbasis Redis
 │   │   └── request_id.rs       # X-Request-Id + tracing span
@@ -158,3 +160,4 @@ pub async fn list_menu(
 - [x] **v0.1 (MVP — Prioritas untuk MejaQ):** `AppError` (termasuk `422` field errors), `ApiResponse`/`PaginatedResponse`, `ListQuery` + `SqlBuilder` (`eq`/`in`/`gte`/`lte` + cursor), `Money(i64)`, hardened `server` builder, koneksi PostgreSQL & Redis, `VersionedHashCache` (Lua script anti-stale + tombstone `HEXPIRE` + singleflight), `/health` & `/ready`, serta `tracing` + `X-Request-Id`.
 - [x] **v0.2 (Keamanan SaaS, Crypto & Real-Time):** `jwt`/`rbac` (`HttpOnly Cookie`), `TenantContext` + `SubscriptionGuard`, `IdempotencyLayer` (in-progress lock + body hash check), `RateLimitLayer`, `crypto` (`AES-256-GCM` + HMAC), `PubSubHub` (SSE), `SseTicketStore`, dan `BackgroundWorker` (distributed lock).
 - [x] **v0.3 (Storage & Integration Tests):** Modul `storage` pure-Rust AWS SigV4 (RustFS / MinIO / Cloudflare R2 / AWS S3 + *magic-byte* validation + presigned URL), live integration tests Docker (Redis 7.4.9 + RustFS S3, `17/17` passed *zero-warnings*), siap produksi sebagai Git Submodule.
+- [x] **v0.3.1 (Security Fix):** `ClientIpConfig` (`TRUSTED_PROXY_HOPS`): rate limit tidak lagi bisa diakali dengan `X-Forwarded-For` palsu; `serve_with_graceful_shutdown` menyediakan `ConnectInfo<SocketAddr>`.

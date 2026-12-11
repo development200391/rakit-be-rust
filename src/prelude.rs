@@ -25,6 +25,7 @@ pub use crate::db::{create_pg_pool, ensure_optimistic_update, ping_pg};
 pub use crate::error::{AppError, ErrorBody, ErrorEnvelope};
 pub use crate::health::{health_router, HealthCheck, ReadinessRegistry};
 pub use crate::middleware::{
+    client_ip::{ClientIpConfig, MAX_TRUSTED_PROXY_HOPS, TRUSTED_PROXY_HOPS_ENV, UNKNOWN_CLIENT_IP},
     idempotency::{
         idempotency_middleware, IdempotencyConfig, IDEMPOTENCY_KEY_HEADER,
         IDEMPOTENCY_REPLAYED_HEADER,

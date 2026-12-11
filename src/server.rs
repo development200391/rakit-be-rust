@@ -1,4 +1,5 @@
 use std::any::Any;
+use std::net::SocketAddr;
 
 use axum::{
     body::Body,
@@ -106,12 +107,16 @@ fn handle_panic(err: Box<dyn Any + Send + 'static>) -> Response<Body> {
 }
 
 /// Menjalankan Axum server dengan *graceful shutdown* pada sinyal `Ctrl+C` dan `SIGTERM` (Docker stop).
+/// Alamat TCP peer tersedia sebagai `ConnectInfo<SocketAddr>` (fallback `ClientIpConfig`).
 pub async fn serve_with_graceful_shutdown(
     listener: TcpListener,
     router: Router,
 ) -> Result<(), AppError> {
-    axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown_signal())
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
         .await
         .map_err(|e| AppError::Internal(format!("HTTP server error: {e}")))
 }

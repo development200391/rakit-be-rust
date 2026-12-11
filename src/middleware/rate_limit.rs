@@ -8,6 +8,7 @@ use redis::{aio::ConnectionManager, Script};
 use uuid::Uuid;
 
 use crate::error::AppError;
+use crate::middleware::client_ip::ClientIpConfig;
 
 pub const RATE_LIMIT_LIMIT_HEADER: &str = "x-ratelimit-limit";
 pub const RATE_LIMIT_REMAINING_HEADER: &str = "x-ratelimit-remaining";
@@ -73,11 +74,28 @@ pub struct RateLimitDecision {
 pub struct RateLimiter {
     conn: ConnectionManager,
     config: RateLimitConfig,
+    client_ip: ClientIpConfig,
 }
 
 impl RateLimiter {
+    /// Limiter dengan kebijakan IP default ([`ClientIpConfig::default`]: satu reverse proxy).
     pub fn new(conn: ConnectionManager, config: RateLimitConfig) -> Self {
-        Self { conn, config }
+        Self {
+            conn,
+            config,
+            client_ip: ClientIpConfig::default(),
+        }
+    }
+
+    /// Mengganti kebijakan penentuan IP klien (misal dari [`ClientIpConfig::from_env`]).
+    pub fn with_client_ip(mut self, client_ip: ClientIpConfig) -> Self {
+        self.client_ip = client_ip;
+        self
+    }
+
+    /// IP klien untuk key rate limit menurut kebijakan limiter ini.
+    pub fn client_ip(&self, req: &Request) -> String {
+        self.client_ip.client_ip(req)
     }
 
     /// Mengecek dan mencatat satu hit untuk `subject_key` (misal IP pelanggan atau `tenant_id:ip`).
@@ -105,27 +123,12 @@ impl RateLimiter {
     }
 }
 
-/// Mengekstrak IP klien dari `X-Forwarded-For` / `X-Real-IP` (di balik Nginx) atau fallback `"unknown"`.
+/// IP klien menurut kebijakan default ([`ClientIpConfig::default`]: satu reverse proxy yang
+/// menambahkan alamat ke `X-Forwarded-For`). Entri paling kiri `X-Forwarded-For` diisi klien dan
+/// tidak dipercaya. Gunakan [`ClientIpConfig::client_ip`] / [`RateLimiter::client_ip`] bila jumlah
+/// proxy berbeda.
 pub fn extract_client_ip(req: &Request) -> String {
-    if let Some(xff) = req
-        .headers()
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-    {
-        if let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
-            return first.to_string();
-        }
-    }
-    if let Some(real_ip) = req
-        .headers()
-        .get("x-real-ip")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        return real_ip.to_string();
-    }
-    "unknown".to_string()
+    ClientIpConfig::default().client_ip(req)
 }
 
 /// Middleware Axum rate limiting berbasis IP + path bucket.
@@ -134,7 +137,7 @@ pub async fn rate_limit_middleware(
     req: Request,
     next: Next,
 ) -> Result<Response, AppError> {
-    let ip = extract_client_ip(&req);
+    let ip = limiter.client_ip(&req);
     let subject = format!("{}:{}", ip, req.uri().path());
     let decision = limiter.check(&subject).await?;
 

@@ -16,7 +16,7 @@ Client-neutral, Git-tracked project memory for the `rakit_be_rust` internal Rust
 
 ## Topics
 
-- [Rakit Protocol v1 Contract & Module Map](topics/rakit-protocol-contract.md) — Read when changing HTTP envelopes, `AppError` status/codes, `ListQuery`/`QuerySpec`, `Money`, Auth/RBAC, or Idempotency contracts shared with `rakit-fe-react`. <!-- cues: rakit protocol, api response, paginated response, app error, validation 422, version conflict 409, list query, idempotency, jwt, rbac, src/error.rs, src/response.rs, src/query/, src/auth/, src/middleware/, src/tenant/ -->
+- [Rakit Protocol v1 Contract & Module Map](topics/rakit-protocol-contract.md) — Read when changing HTTP envelopes, `AppError` status/codes, `ListQuery`/`QuerySpec`, `Money`, Auth/RBAC, or Idempotency contracts shared with `rakit-fe-react`. <!-- cues: rakit protocol, api response, paginated response, app error, validation 422, version conflict 409, list query, idempotency, jwt, rbac, client ip, x-forwarded-for, trusted_proxy_hops, src/error.rs, src/response.rs, src/query/, src/auth/, src/middleware/, src/tenant/ -->
 - [Toolchain, Redis 7.4+, and RustFS S3 Gotchas](topics/redis-and-storage-gotchas.md) — Read before running Docker `cargo test`, editing Lua cache scripts, updating Axum/Tower middleware, or testing S3 object storage. <!-- cues: rust:slim, msrv, redis 7.4, hexpire, hpersist, rustfs, minio, docker, timeoutlayer, axum-extra, cookie, Cargo.toml, src/cache/, src/storage/, src/server.rs, src/auth/jwt.rs, tests/ -->
 
 ## Active handoffs

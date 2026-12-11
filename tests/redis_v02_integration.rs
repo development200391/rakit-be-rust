@@ -335,6 +335,7 @@ async fn tenant_guard_idempotency_rate_limit_sse_and_worker_live_redis() {
     }
 
     let r4 = rl_router
+        .clone()
         .oneshot(
             Request::builder()
                 .uri("/ping")
@@ -346,6 +347,20 @@ async fn tenant_guard_idempotency_rate_limit_sse_and_worker_live_redis() {
         .unwrap();
     assert_eq!(r4.status(), StatusCode::TOO_MANY_REQUESTS);
     assert!(r4.headers().get(header::RETRY_AFTER).is_some());
+
+    // Klien yang menyisipkan X-Forwarded-For palsu di kiri tetap di bucket IP aslinya
+    // (entri paling kanan = alamat yang ditambahkan proxy).
+    let spoofed = rl_router
+        .oneshot(
+            Request::builder()
+                .uri("/ping")
+                .header("x-forwarded-for", "198.51.100.77, 203.0.113.10")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(spoofed.status(), StatusCode::TOO_MANY_REQUESTS);
 
     // =========================================================================
     // 4. SseTicketStore (Single-Use GETDEL) & PubSubHub Live Event Delivery
