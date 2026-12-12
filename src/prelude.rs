@@ -48,6 +48,8 @@ pub use crate::realtime::{
     pubsub::{PubSubHub, RealtimeEvent},
     ticket::{SseTicketPayload, SseTicketStore, DEFAULT_SSE_TICKET_TTL_SECS},
 };
+#[cfg(feature = "mail")]
+pub use crate::mail::{build_message, EmailMessage, MailConfig, Mailer, SmtpSecurity, DEFAULT_SMTP_TIMEOUT_SECS};
 pub use crate::response::{ApiResponse, PaginatedResponse, PaginationMeta, ResponseMeta};
 pub use crate::server::{build_hardened_router, serve_with_graceful_shutdown};
 #[cfg(feature = "storage")]

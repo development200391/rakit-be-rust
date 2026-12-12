@@ -66,6 +66,7 @@ Dirancang sebagai **repo mandiri** yang dipasang ke dalam aplikasi konsumen (sep
 ### 5. Database, Storage & Observability (`db`, `storage`, `health`)
 - [x] **PostgreSQL Pool & Transaction Helper:** Setup `PgPool` dengan tuning koneksi, helper transaksi ACID, dan tipe uang aman **`Money(i64)`** (wrapper `BIGINT` Rupiah bulat).
 - [x] **S3 / RustFS / MinIO / R2 Storage Client (`feature = "storage"`):** Pure-Rust AWS SigV4 (`put_object`, `put_validated_image`, `get_object`, `delete_object`, `presign_get_url`, `ensure_bucket_exists`, `ping`, `put_public_read_policy` untuk baca anonim per prefix di RustFS/MinIO/S3, `object_key_from_url` untuk membersihkan file lama dengan aman), validasi ukuran & *magic-byte* anti-spoofing (WebP/PNG/JPEG), serta isolasi path per tenant (`tenants/{tenant_id}/{folder}/{uuidv7}.{ext}`).
+- [x] **Email SMTP (`feature = "mail"`):** `MailConfig::from_env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` none/starttls/tls, `SMTP_USERNAME`/`SMTP_PASSWORD` berpasangan, `SMTP_FROM`, `SMTP_TIMEOUT_SECS`; `None` bila `SMTP_HOST` kosong, `Debug` tanpa password), `Mailer::send` (teks + HTML `multipart/alternative` lewat `lettre` + rustls/ring, koneksi di-*pool*), `Mailer::ping`, dan `build_message` yang menolak sisipan header.
 - [x] **Health & Readiness Routes:** Router siap pakai `/health` (liveness) dan `/ready` (cek ping PostgreSQL, Redis, & Storage) + *graceful shutdown* (`SIGTERM`/`SIGINT`).
 
 ---
@@ -136,7 +137,7 @@ git submodule add <git-url-rakit-be-rust> frameworks/rakit-be-rust
 Lalu deklarasikan di `MejaQ/api/Cargo.toml`:
 ```toml
 [dependencies]
-rakit_be_rust = { path = "../frameworks/rakit-be-rust", features = ["tenant", "sse", "storage", "worker"] }
+rakit_be_rust = { path = "../frameworks/rakit-be-rust", features = ["tenant", "sse", "storage", "worker", "mail"] }
 ```
 
 ### Contoh Pemakaian di Handler
@@ -162,3 +163,4 @@ pub async fn list_menu(
 - [x] **v0.3 (Storage & Integration Tests):** Modul `storage` pure-Rust AWS SigV4 (RustFS / MinIO / Cloudflare R2 / AWS S3 + *magic-byte* validation + presigned URL), live integration tests Docker (Redis 7.4.9 + RustFS S3, `17/17` passed *zero-warnings*), siap produksi sebagai Git Submodule.
 - [x] **v0.3.1 (Security Fix):** `ClientIpConfig` (`TRUSTED_PROXY_HOPS`): rate limit tidak lagi bisa diakali dengan `X-Forwarded-For` palsu; `serve_with_graceful_shutdown` menyediakan `ConnectInfo<SocketAddr>`.
 - [x] **v0.4.0 (Public Media):** `S3StorageClient::put_public_read_policy(prefix)` (bucket policy `s3:GetObject` anonim hanya untuk prefix, tanpa `ListBucket`; R2 pakai *public bucket*), `object_key_from_url` (kebalikan `public_url`, menolak URL asing/traversal), dan `send_signed` mendukung query kanonik SigV4.
+- [x] **v0.5.0 (Email):** Fitur opsional `mail` untuk email transaksional SMTP (reset kata sandi, undangan): konfigurasi dari env, `Mailer` asinkron, validasi alamat & subjek anti *header injection*, unit test + live test terhadap Mailpit.

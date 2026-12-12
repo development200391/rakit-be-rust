@@ -1,19 +1,20 @@
 ---
 name: redis-and-storage-gotchas
-description: "Verified Docker test environment, Rust 1.89+ MSRV, Redis 7.4+ HEXPIRE requirement, RustFS S3 replacement for MinIO, and crate API pitfalls"
+description: "Verified Docker test environment, Rust 1.89+ MSRV, Redis 7.4+ HEXPIRE requirement, RustFS S3 replacement for MinIO, optional SMTP mail feature, and crate API pitfalls"
 type: gotcha
 status: active
 volatility: medium
-last_verified: 2026-12-11
-verified_against: "git:2f55b1e:Cargo.toml; src/server.rs; src/auth/jwt.rs; src/cache/versioned_hash.rs; tests/redis_versioned_cache.rs; tests/storage_minio.rs; v0.4.0:src/storage/s3.rs + tests/storage_minio.rs live against rustfs on 2026-12-11"
+last_verified: 2026-12-12
+verified_against: "git:2f55b1e:Cargo.toml; src/server.rs; src/auth/jwt.rs; src/cache/versioned_hash.rs; tests/redis_versioned_cache.rs; tests/storage_minio.rs; v0.4.0:src/storage/s3.rs + tests/storage_minio.rs live against rustfs on 2026-12-11; v0.5.0:src/mail/mod.rs + tests/mail_smtp.rs live against mailpit on 2026-12-12"
 scope: "Cargo.toml; src/cache/; src/storage/; src/server.rs; src/auth/jwt.rs; tests/"
-keywords: "rust:slim, msrv, redis 7.4, hexpire, hpersist, rustfs, minio, docker, timeoutlayer, axum-extra, cookie, bucket policy, public read, access denied, r2"
+keywords: "rust:slim, msrv, redis 7.4, hexpire, hpersist, rustfs, minio, docker, timeoutlayer, axum-extra, cookie, bucket policy, public read, access denied, r2, mail, smtp, lettre, mailpit"
 ---
 
 # Toolchain, Redis 7.4+, and RustFS S3 Gotchas
 
 ## Current durable knowledge
 
+- **Email (`mail` feature, v0.5.0):** optional and off by default; it pulls `lettre` 0.11 with `tokio1-rustls-tls`, which uses the same `ring` provider as sqlx (`tls-rustls-ring-webpki`), so no second crypto backend. The live test `tests/mail_smtp.rs` needs `TEST_SMTP_HOST`, `TEST_SMTP_PORT` and `TEST_MAILPIT_URL` (Mailpit on the MejaQ Compose network: SMTP `mailpit:1025`, API `http://mailpit:8025`) and is compiled only with `--all-features`, because it reads the Mailpit API through the optional `reqwest` (storage feature). The crate enables `reqwest` without its `json` feature: parse `text()` with `serde_json`. Some repo files use CRLF line endings (`src/lib.rs`), so scripted multi-line edits must match `\r?\n`.
 - **Docker Rust Toolchain & MSRV:** Local Windows machine runs Cargo tests inside Docker (`rust:slim`, verified `rustc 1.100.1`). Do not downgrade to `rust:1.85-slim` because current crates (`uuid 1.29`, `validator_derive 0.20.1`, `darling 0.23`, `icu_* 2.4`) require `rustc >= 1.89`. Also avoid `bash -lc` in `rust:slim` because login shells reset `PATH` and drop `/usr/local/cargo/bin`; invoke `cargo` directly or via `sh -c`.
 - **Redis 7.4+ Required:** `VersionedHashCache` Lua scripts rely on `HEXPIRE` (24-hour tombstone field expiration) and `HPERSIST` (clearing field TTL upon resurrection with a newer version). Verified against `redis:7-alpine` (`Redis server v=7.4.9`).
 - **MinIO Public Images Unavailable → Use RustFS:** Pulling `minio/minio:latest` returned repository access denied and `quay.io/minio/minio:latest` returned `401 Unauthorized` on `2026-12-11`. Live S3 integration tests run cleanly against **`rustfs/rustfs:latest`** (Apache-2.0 S3-compatible server on port `9000`, env `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY`, arg `/data`).
